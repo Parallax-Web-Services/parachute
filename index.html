@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Parachute · Exit planner</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="planner.js"></script>
+</head>
+<body>
+  <header>Parachute</header>
+  <main>
+    <h1>Plan your exit.</h1>
+    <p>Choose the platforms you want to leave and where you might go. Download a checklist for your move. Your selections stay in this browser.</p>
+    <noscript>Enable JavaScript to build and download a plan.</noscript>
+    <form hidden>
+      <fieldset id="sources">
+        <legend>Which platforms are you leaving?</legend>
+        <div class="choices"></div>
+      </fieldset>
+      <fieldset id="destinations" hidden>
+        <legend>Where do you want to land?</legend>
+        <div class="choices"></div>
+      </fieldset>
+      <section id="result" aria-labelledby="result-title" hidden>
+        <h2 id="result-title" tabindex="-1">Your exit plan</h2>
+        <p id="route"></p>
+        <ol id="checklist"></ol>
+        <p class="note">The download contains a plan. Your accounts and files stay where they are.</p>
+      </section>
+      <div class="actions">
+        <button type="button" id="back" hidden>Back</button>
+        <button type="submit" id="next" disabled>Choose destinations</button>
+        <button type="reset" id="restart" hidden>Start over</button>
+      </div>
+    </form>
+  </main>
+</body>
+</html>
