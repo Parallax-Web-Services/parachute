@@ -1,7 +1,8 @@
 "use strict";
 
 const aiProviders = ["ChatGPT", "Claude", "Gemini"];
-const sources = [...aiProviders, "Social networks", "Cloud storage", "Developer platforms", "Publishing", "Commerce", "Other"];
+const hostingPaths = {"cPanel / WHM":"cpanel", "Laravel Forge":"forge"};
+const sources = [...aiProviders, ...Object.keys(hostingPaths), "Social networks", "Cloud storage", "Developer platforms", "Publishing", "Commerce", "Other"];
 const destinations = ["Portable archive", "Another AI", "Self-hosted", "Parallax", "Different platform", "Not sure yet"];
 
 function buildPlan(sources, destinations) {
@@ -31,6 +32,11 @@ function buildPlan(sources, destinations) {
       source, destination, status: "requires_compatibility_review"
     }))),
     scope: [...new Set(scope)],
+    ...(sources.some(source => hostingPaths[source]) && {
+      hostingInventories: sources.filter(source => hostingPaths[source]).map(source => ({
+        source, planner: "hosting.html#" + hostingPaths[source], requiresLocalInventory: true
+      }))
+    }),
     createdAt: new Date().toISOString(),
     checklist,
     limitations: "This checklist describes a planned move. Export coverage and destination compatibility need to be verified."
@@ -100,6 +106,14 @@ form.addEventListener("submit", event => {
       const row = document.createElement("li");
       row.textContent = item;
       list.append(row);
+    }
+    const hosting = document.getElementById("hosting-links");
+    hosting.replaceChildren();
+    for (const inventory of plan.hostingInventories ?? []) {
+      const link = document.createElement("a");
+      link.href = inventory.planner;
+      link.textContent = "Build a " + inventory.source + " migration manifest";
+      hosting.append(link);
     }
     showStep(2);
   } else {

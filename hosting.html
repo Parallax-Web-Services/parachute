@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!--
+MIT License
+
+Copyright (c) 2026 Parallax Web Services, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="dark">
+  <title>Parachute · Hosting migration planner</title>
+  <style>
+    :root { color-scheme:dark; background:#14131c; color:#f1eef5; font:16px/1.55 system-ui,sans-serif; }
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    body { max-width:64rem; margin:0 auto; padding:1.5rem clamp(1rem,4vw,3rem) 3rem; }
+    header { border-bottom:1px solid #49414e; padding-bottom:.8rem; font-weight:700; letter-spacing:.04em; }
+    h1 { font-size:clamp(2.3rem,6vw,4rem); line-height:1.06; letter-spacing:-.055em; max-width:16ch; margin:2rem 0 1rem; }
+    h2 { margin:.3rem 0 .6rem; font-size:1.45rem; }
+    p { max-width:68ch; margin:.4rem 0 1rem; }
+    .intro, .muted { color:#c9c2d0; }
+    .workspace { display:grid; grid-template-columns:minmax(0,.85fr) minmax(0,1.4fr); gap:clamp(1rem,3vw,2rem); margin-top:1.6rem; align-items:start; }
+    section, article { min-width:0; padding:clamp(1rem,2.5vw,1.6rem); border:1px solid #51465a; background:#201c29; border-radius:.6rem; }
+    article { background:#282131; }
+    label, legend { font-weight:650; display:block; }
+    input[type=file], select { display:block; max-width:100%; width:100%; margin:.4rem 0 1rem; font:inherit; }
+    select { background:#14131c; padding:.6rem; color:inherit; border:1px solid #85778f; border-radius:.3rem; }
+    button, ::file-selector-button { border:1px solid #a89ab5; background:#302838; color:inherit; font:inherit; border-radius:.35rem; padding:.5rem .75rem; cursor:pointer; }
+    ::file-selector-button { font-size:.88rem; }
+    #download { color:#201824; background:#e0c3f5; border-color:transparent; font-weight:700; }
+    :focus-visible { outline:3px solid #edc9fe; outline-offset:3px; }
+    .note { font-size:.87rem; line-height:1.48; color:#c9c2d0; }
+    .eyeline { font:600 .9rem/1.4 ui-monospace,monospace; color:#edc9fe; }
+    #result h2, #facts { overflow-wrap:anywhere; }
+    fieldset { border:0; padding:0; margin:1rem 0; min-width:0; }
+    legend { padding:0 0 .3rem; }
+    #checks label { display:flex; gap:.55rem; align-items:baseline; padding:.6rem 0; border-bottom:1px solid #51465a; font-weight:400; }
+    input[type=checkbox] { accent-color:#d8a8ee; }
+    #message { margin:1rem 0 0; font-size:.95rem; }
+    #message[data-error=true] { color:#ffc2b8; }
+    @media(max-width:640px) { .workspace {grid-template-columns:minmax(0,1fr);} }
+  </style>
+</head>
+<body>
+  <header>Parachute / Parallax</header>
+  <main>
+    <h1>Plan a hosting migration.</h1>
+    <p class="intro">Turn a cPanel account list or a Forge site list into a checklist for each site. Keep the plan with your handoff files. Everything runs on this device.</p>
+    <noscript>Enable JavaScript to read an inventory and download the manifest.</noscript>
+    <div class="workspace" id="workspace" hidden>
+      <section aria-labelledby="input-title">
+        <h2 id="input-title">Source inventory</h2>
+        <label for="source">Current platform</label>
+        <select id="source"><option value="cpanel">cPanel / WHM</option><option value="forge">Laravel Forge</option></select>
+        <p class="note" id="format"></p>
+        <label for="file">Choose an exported JSON file</label>
+        <input id="file" type="file" accept=".json,application/json" aria-describedby="format">
+        <button type="button" id="sample">Load sample inventory</button>
+        <p role="status" id="message"></p>
+      </section>
+      <article aria-labelledby="result-title" id="result" hidden>
+        <div class="eyeline" id="coverage"></div>
+        <h2 id="result-title">Your migration manifest</h2>
+        <label for="site">Review a site</label><select id="site"></select>
+        <p id="facts" class="muted"></p>
+        <p class="note" id="scope"></p>
+        <fieldset id="checks"><legend>Mark the work you’ve verified</legend></fieldset>
+        <button type="button" id="download">Download manifest (.json)</button>
+        <p class="note" id="download-status" role="status"></p>
+      </article>
+    </div>
+  </main>
+  <script>
+    "use strict";
+    const platform = {
+      cpanel: {
+        name: "cPanel / WHM",
+        format: "Use the JSON response from WHM listaccts for one server. It lists primary account domains. Check addon domains and aliases separately.",
+        scope: "Review addon domains, subdomains, redirects, DNS zones, email accounts and forwarders outside the account list.",
+        sample: {data:{acct:[{domain:"shop.example",plan:"merchant"},{domain:"studio.example",plan:"agency"}]}},
+        checks: [
+          ["account", "Inventory the account’s addon domains, PHP settings, scheduled tasks and redirects."],
+          ["mail", "Verify mailbox delivery, forwarders and DNS zone records with the account owner."]
+        ]
+      },
+      forge: {
+        name: "Laravel Forge",
+        format: "Use one server’s Forge site-list JSON response, either a sites array or JSON:API data records. Export every page for full coverage.",
+        scope: "Review custom domains, workers, schedules, environment settings, deploy keys and hooks separately. Credentials stay outside this manifest.",
+        sample: {sites:[{name:"bookings.example",aliases:["www.bookings.example"],php_version:"php84"},{name:"api.example",php_version:"php83"}]},
+        checks: [
+          ["deployment", "Recreate the release process, runtime and environment settings on the target. Reissue deployment credentials."],
+          ["workers", "Verify the queue workers, scheduler and deployment hooks for this site."]
+        ]
+      }
+    };
+    const preparation = [
+      ["archive", "Back up the site files and databases. Restore a test copy and verify a representative record."]
+    ];
+    const verification = [
+      ["application", "Run an agreed user journey on the target, such as signing in or checking out."],
+      ["tls", "Verify HTTPS for every hostname and test certificate renewal on the target."],
+      ["rollback", "Record the original DNS destination and rehearse returning traffic and reconciling writes."],
+      ["cutover", "Agree a change window, switch traffic and verify the live site before retiring the source."]
+    ];
+    const q = id => document.getElementById(id);
+    let manifest = null;
+    let readVersion = 0;
+
+    function hostname(value, allowWildcard = false) {
+      if (typeof value !== "string") return null;
+      const host = value.trim().toLowerCase().replace(/\.$/, "");
+      const name = allowWildcard && host.startsWith("*.") ? host.slice(2) : host;
+      return name.length <= 253 && name.split(".").every(part => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(part)) ? host : null;
+    }
+    function extractInventory(payload, source) {
+      if (source === "cpanel" && payload?.metadata?.result != null && Number(payload.metadata.result) !== 1) {
+        throw new Error("WHM marked this response unsuccessful. Export a successful account list and try again.");
+      }
+      const records = source === "cpanel" ? payload?.data?.acct : payload?.sites ?? payload?.data;
+      if (!Array.isArray(records)) throw new Error("This file doesn’t match the selected platform’s site list.");
+      if (!records.length) throw new Error("The inventory contains zero sites.");
+      if (records.length > 5000) throw new Error("Split this inventory into files with at most 5,000 records.");
+      const seen = new Set();
+      const sites = records.map((record, index) => {
+        const row = source === "forge" ? record?.attributes ?? record : record;
+        const domain = hostname(source === "cpanel" ? row?.domain : row?.name);
+        if (!domain) throw new Error("Record " + (index + 1) + " needs a valid primary hostname. Check the source file and try again.");
+        if (seen.has(domain)) throw new Error("Record " + (index + 1) + " repeats a primary hostname. Use a single server’s inventory and resolve duplicates.");
+        seen.add(domain);
+        const aliasRows = source === "forge" && Array.isArray(row.aliases) ? row.aliases : [];
+        const aliases = [...new Set(aliasRows.map(a => hostname(a, true)).filter(Boolean))].filter(a => a !== domain);
+        const version = source === "forge" && typeof row.php_version === "string" && /^(?:php[- ]?)?\d{1,2}(?:\.\d{1,2}){0,2}$/i.test(row.php_version) ? row.php_version : null;
+        const checklist = [...preparation, ...platform[source].checks, ...verification].map(([id, task]) => ({id, task, verified:false}));
+        return {domain, aliases, phpVersion:version, checklist};
+      });
+      return {sites, morePages: Boolean(payload?.links?.next || payload?.meta?.next_cursor)};
+    }
+    function say(text, error = false) {
+      q("message").textContent = text;
+      q("message").dataset.error = String(error);
+    }
+    function renderSite() {
+      const site = manifest.sites[Number(q("site").value)];
+      q("facts").textContent = [site.phpVersion ? "PHP runtime: " + site.phpVersion : "", site.aliases.length ? "Aliases: " + site.aliases.join(", ") : ""].filter(Boolean).join(" · ");
+      q("download-status").textContent = "";
+      const legend = document.createElement("legend");
+      legend.textContent = "Mark the work you’ve verified";
+      q("checks").replaceChildren(legend);
+      site.checklist.forEach(item => {
+        const label = document.createElement("label");
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        check.checked = item.verified;
+        check.addEventListener("change", () => {item.verified = check.checked; q("download-status").textContent = "";});
+        label.append(check, document.createTextNode(item.task));
+        q("checks").append(label);
+      });
+    }
+    function load(payload, kind) {
+      const source = q("source").value;
+      const inventory = extractInventory(payload, source);
+      manifest = {
+        format:"parachute.hosting-migration.v1", source:platform[source].name, inventoryType:kind,
+        createdAt:new Date().toISOString(), scope:platform[source].scope,
+        additionalPagesAdvertised:inventory.morePages, sites:inventory.sites
+      };
+      q("site").replaceChildren(...manifest.sites.map((site, i) => new Option(site.domain, String(i))));
+      q("scope").textContent = manifest.scope;
+      q("coverage").textContent = (kind === "sample" ? "Sample inventory" : "Imported inventory") + " · " + manifest.sites.length + (manifest.sites.length === 1 ? " site" : " sites");
+      q("result").hidden = false;
+      renderSite();
+      say(inventory.morePages ? "This export advertises another page. This manifest covers only the records in this file." : "Ready for review. Checks start unverified.");
+    }
+    function clearResult() {
+      readVersion++;
+      manifest = null;
+      q("result").hidden = true;
+      q("site").replaceChildren();
+      q("download-status").textContent = "";
+      say("");
+    }
+    function switchSource() {
+      clearResult();
+      q("file").value = "";
+      q("format").textContent = platform[q("source").value].format;
+    }
+
+    q("source").addEventListener("change", switchSource);
+    q("site").addEventListener("change", renderSite);
+    q("sample").addEventListener("click", () => {
+      clearResult();
+      q("file").value = "";
+      load(platform[q("source").value].sample, "sample");
+    });
+    q("file").addEventListener("change", async () => {
+      clearResult();
+      const file = q("file").files[0];
+      if (!file) return;
+      if (file.size > 4 * 1024 * 1024) { say("Split files larger than 4 MiB before importing.", true); return; }
+      const current = readVersion;
+      try {
+        const text = await file.text();
+        if (current !== readVersion) return;
+        const payload = JSON.parse(text.replace(/^\uFEFF/, ""));
+        load(payload, "local-export");
+      } catch (error) {
+        if (current === readVersion) say(error instanceof SyntaxError ? "This file is not valid JSON." : error.message, true);
+      }
+    });
+    q("download").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(manifest, null, 2) + "\n"], {type:"application/json"});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "parachute-" + q("source").value + "-migration.json";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      q("download-status").textContent = "Manifest downloaded with the checks you marked.";
+    });
+    const preset = new URLSearchParams(location.search).get("source") || location.hash.slice(1);
+    if (Object.hasOwn(platform, preset)) q("source").value = preset;
+    switchSource();
+    load(platform[q("source").value].sample, "sample");
+    q("workspace").hidden = false;
+  </script>
+</body>
+</html>
