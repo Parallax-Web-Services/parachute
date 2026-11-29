@@ -90,6 +90,7 @@ SOFTWARE.
       </article>
     </div>
   </main>
+  <script type="application/json" id="starting-inventory">null</script>
   <script>
     "use strict";
     const platform = {
@@ -177,17 +178,18 @@ SOFTWARE.
         q("checks").append(label);
       });
     }
-    function load(payload, kind) {
+    function load(payload, kind, capturedAt) {
       const source = q("source").value;
       const inventory = extractInventory(payload, source);
       manifest = {
         format:"parachute.hosting-migration.v1", source:platform[source].name, inventoryType:kind,
         createdAt:new Date().toISOString(), scope:platform[source].scope,
-        additionalPagesAdvertised:inventory.morePages, sites:inventory.sites
+        additionalPagesAdvertised:inventory.morePages, sites:inventory.sites, ...(capturedAt && {capturedAt})
       };
       q("site").replaceChildren(...manifest.sites.map((site, i) => new Option(site.domain, String(i))));
       q("scope").textContent = manifest.scope;
-      q("coverage").textContent = (kind === "sample" ? "Sample inventory" : "Imported inventory") + " · " + manifest.sites.length + (manifest.sites.length === 1 ? " site" : " sites");
+      const coverage = {sample:"Sample inventory", "local-export":"Imported inventory", "local-capture":"Captured inventory"};
+      q("coverage").textContent = coverage[kind] + " · " + manifest.sites.length + (manifest.sites.length === 1 ? " site" : " sites");
       q("result").hidden = false;
       renderSite();
       say(inventory.morePages ? "This export advertises another page. This manifest covers only the records in this file." : "Ready for review. Checks start unverified.");
@@ -242,8 +244,11 @@ SOFTWARE.
     });
     const preset = new URLSearchParams(location.search).get("source") || location.hash.slice(1);
     if (Object.hasOwn(platform, preset)) q("source").value = preset;
+    const captured = JSON.parse(q("starting-inventory").textContent);
+    if (captured) q("source").value = captured.platform;
     switchSource();
-    load(platform[q("source").value].sample, "sample");
+    if (captured) load(captured.inventory, "local-capture", captured.capturedAt);
+    else load(platform[q("source").value].sample, "sample");
     q("workspace").hidden = false;
   </script>
 </body>
