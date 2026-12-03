@@ -28,6 +28,8 @@ For an existing Forge inventory, use `python3 parachute-capture.py --forge-json 
 
 Open [the hosting planner](hosting.html) or select **cPanel / WHM** or **Laravel Forge** in the main planner. The standalone HTML includes its scripts and styles and works offline. Try the two-site sample or choose a local JSON export for one server.
 
+Choose where the sites will run. The download records the destination, the server provider if you selected one for Forge, and a deployment check for each site. Changing the target starts a fresh set of checks against that target. A link such as `hosting.html?to=Laravel%20Forge#cpanel` opens the matching route. For a guest on hardware you operate, choose **My own server or VM**.
+
 * WHM [listaccts](https://api.docs.cpanel.net/openapi/whm/operation/listaccts/) uses `data.acct`. Primary account domains are the starting inventory. Addon domains, mail, DNS zones and redirects require separate review.
 * [Laravel Forge](https://forge.laravel.com/api-documentation#list-sites) uses `sites` or site resources in JSON:API `data`. Each record needs a hostname in `name` or `attributes.name`. Check pagination and obtain every page separately.
 

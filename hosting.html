@@ -73,6 +73,19 @@ SOFTWARE.
         <label for="source">Current platform</label>
         <select id="source"><option value="cpanel">cPanel / WHM</option><option value="forge">Laravel Forge</option></select>
         <p class="note" id="format"></p>
+        <label for="destination">Where will these sites run?</label>
+        <select id="destination">
+          <option value="">Undecided</option>
+          <option data-check="Deploy the site from Git to a staging hostname in Forge. Check its runtime, workers and scheduled tasks.">Laravel Forge</option>
+          <option data-check="Deploy the repository to a Laravel Cloud staging environment. Verify its database, storage and background jobs.">Laravel Cloud</option>
+          <option data-check="Restore the site to a staging Droplet. Verify its runtime, database connection and backups.">DigitalOcean</option>
+          <option data-check="Restore the site to the target Hivelocity server. Verify disk capacity, connectivity and off-server backups.">Hivelocity</option>
+          <option data-check="Deploy from Git to an isolated staging server or guest. Restore the database and test the application on a preview hostname.">My own server or VM</option>
+        </select>
+        <div id="forge-host" hidden>
+          <label for="infrastructure">Server provider for Forge</label>
+          <select id="infrastructure"><option value="">Undecided</option><option>DigitalOcean</option><option>Hivelocity</option><option>My own server or VM</option></select>
+        </div>
         <label for="file">Choose an exported JSON file</label>
         <input id="file" type="file" accept=".json,application/json" aria-describedby="format">
         <button type="button" id="sample">Load sample inventory</button>
@@ -152,14 +165,29 @@ SOFTWARE.
         const aliasRows = source === "forge" && Array.isArray(row.aliases) ? row.aliases : [];
         const aliases = [...new Set(aliasRows.map(a => hostname(a, true)).filter(Boolean))].filter(a => a !== domain);
         const version = source === "forge" && typeof row.php_version === "string" && /^(?:php[- ]?)?\d{1,2}(?:\.\d{1,2}){0,2}$/i.test(row.php_version) ? row.php_version : null;
-        const checklist = [...preparation, ...platform[source].checks, ...verification].map(([id, task]) => ({id, task, verified:false}));
-        return {domain, aliases, phpVersion:version, checklist};
+        return {domain, aliases, phpVersion:version};
       });
       return {sites, morePages: Boolean(payload?.links?.next || payload?.meta?.next_cursor)};
     }
     function say(text, error = false) {
       q("message").textContent = text;
       q("message").dataset.error = String(error);
+    }
+    function applyDestination() {
+      const destination = q("destination");
+      const usesForge = destination.value === "Laravel Forge";
+      q("forge-host").hidden = !usesForge;
+      if (!manifest) return;
+      manifest.destination = destination.value || null;
+      manifest.infrastructure = usesForge ? q("infrastructure").value || null : null;
+      const setup = destination.selectedOptions[0].dataset.check;
+      const tasks = [...preparation, ...platform[q("source").value].checks];
+      if (setup) tasks.push(["destination", setup]);
+      tasks.push(...verification);
+      for (const site of manifest.sites) {
+        site.checklist = tasks.map(([id, task]) => ({id, task, verified:false}));
+      }
+      renderSite();
     }
     function renderSite() {
       const site = manifest.sites[Number(q("site").value)];
@@ -191,7 +219,7 @@ SOFTWARE.
       const coverage = {sample:"Sample inventory", "local-export":"Imported inventory", "local-capture":"Captured inventory"};
       q("coverage").textContent = coverage[kind] + " · " + manifest.sites.length + (manifest.sites.length === 1 ? " site" : " sites");
       q("result").hidden = false;
-      renderSite();
+      applyDestination();
       say(inventory.morePages ? "This export advertises another page. This manifest covers only the records in this file." : "Ready for review. Checks start unverified.");
     }
     function clearResult() {
@@ -209,6 +237,12 @@ SOFTWARE.
     }
 
     q("source").addEventListener("change", switchSource);
+    for (const id of ["destination", "infrastructure"]) {
+      q(id).addEventListener("change", () => {
+        applyDestination();
+        if (manifest) say("Destination updated. Verify each site against this target.");
+      });
+    }
     q("site").addEventListener("change", renderSite);
     q("sample").addEventListener("click", () => {
       clearResult();
@@ -242,8 +276,11 @@ SOFTWARE.
       setTimeout(() => URL.revokeObjectURL(url), 2000);
       q("download-status").textContent = "Manifest downloaded with the checks you marked.";
     });
-    const preset = new URLSearchParams(location.search).get("source") || location.hash.slice(1);
+    const query = new URLSearchParams(location.search);
+    const preset = query.get("source") || location.hash.slice(1);
     if (Object.hasOwn(platform, preset)) q("source").value = preset;
+    const target = query.get("to");
+    if ([...q("destination").options].some(option => option.value === target)) q("destination").value = target;
     const captured = JSON.parse(q("starting-inventory").textContent);
     if (captured) q("source").value = captured.platform;
     switchSource();
